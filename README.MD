@@ -2,20 +2,20 @@
 
 [![License: MIT / Apache-2.0](https://img.shields.io/badge/License-MIT%2FApache--2.0-blue.svg)](#license)
 
-**NMPL Core** is the free CLI engine for manual diagnostics and scripting. It provides adaptive loss detection and hop-localization analysis, while the Pro build adds the web dashboard, continuous monitoring, enrichment, and evidence exports.
+**NMPL Core** is the free, open-source CLI engine for manual diagnostics and scripting. It provides adaptive loss detection and downstream persistence analysis to separate real transport loss from ICMP noise, while the Pro build adds a continuous background daemon, web dashboard, ASN/RDAP enrichment, and evidence exports.
 
 <img src="https://raw.githubusercontent.com/Devjosef/NMPL-core/main/demo.gif" width="650" alt="NMPL Terminal Demo" />
 
 For the production-ready build featuring a web dashboard, ASN/RDAP network enrichment lookups, automated evidence exports, background monitoring, and pre-built Docker containers, visit [getnmpl.com](https://getnmpl.com).
 
-It provides real-time packet loss detection, per-target adaptive baseline analysis, and automated `mtr` hop-by-hop bottleneck tracing.
+It provides real-time packet loss detection, per-target adaptive baseline analysis, and automated path analysis to identify the earliest credible affected segment.
 
 ---
 
 ## Key Features
 
 - **Adaptive Baseline Detection:** Learns a target's normal baseline over its first ~30 probes to reduce false alarms on naturally lossy or rate-limited links.
-- **Hop Localization:** Runs `mtr` on detected loss events and analyzes downstream loss patterns to identify the earliest abnormal hop or segment.
+- **Earliest Segment Identification:** Runs `mtr` on detected loss events and evaluates downstream persistence to distinguish genuine transport loss from intermediate ICMP rate limiting (CoPP).
 - **Offline-capable:** Core detection, latency tracking, and metric persistence run without third-party APIs.
 - **Zero External UI Dependencies:** Designed to be imported directly as a Python package or run via lightweight CLI scripts.
 
@@ -30,6 +30,12 @@ It provides real-time packet loss detection, per-target adaptive baseline analys
 ---
 
 ## Quickstart
+
+### Installation
+
+```bash
+git clone [https://github.com/Devjosef/NMPL-core.git](https://github.com/Devjosef/NMPL-core.git)
+cd NMPL-core
 
 ### Installation
 
@@ -66,11 +72,12 @@ Paris tracing uses raw IPv4 ICMP responses and may require elevated privileges.
 
 ## Architecture & Detection Engine
 
-Each monitored target receives a dedicated, persistent Detector instance. It establishes an initial baseline over a warm-up window of ~30 probes to account for targets that naturally throttle ICMP traffic, preventing false positive alerts while maintaining absolute loss thresholds for severe outages.
+Each monitored target receives a dedicated, persistent Detector instance. It establishes an initial baseline over a warm-up window of ~30 probes to account for targets that naturally throttle ICMP traffic. Intermediate hop loss is verified against downstream hops to ensure isolated router rate-limiting is filtered out before triggering alerts.
 
 ## Core Integrations & Pro Features
 
 - **Paris Traceroute (Core):** Fixed UDP flow identifiers stabilize path mapping across TTL probes and ECMP routes.
+
 - **Webhook Alerting (Core):** Monitoring alerts are sent as JSON asynchronously, with bounded retries.
 
 - **Pro Features (getnmpl.com):** Web dashboard, historical database baselining, ASN/RDAP enrichment, background daemon monitoring, and automated incident evidence exports.
