@@ -25,6 +25,7 @@ def main_with_result(args_list=None):
     parser.add_argument("target", help="Target IP")
     parser.add_argument("--watch", action="store_true", help="Live monitoring")
     parser.add_argument("--mtr", action="store_true", help="per hop analysis")
+    parser.add_argument("--paris", action="store_true", help="use fixed-port UDP flow for ECMP-consistent MTR tracing")
     parser.add_argument("--interval", type=float, default=3.0)
     parser.add_argument("--json", help="Export JSON analysis")
     parser.add_argument("--csv", help="Export CSV hops")
@@ -45,7 +46,10 @@ def main_with_result(args_list=None):
     }
 
     if args.mtr:
-        hops = run_mtr(args.target)
+        if args.paris:
+            hops = run_mtr(args.target, paris=True)
+        else:
+            hops = run_mtr(args.target)
         result["hops"] = hops
 
         if hops:

@@ -113,7 +113,7 @@ def parse_mtr_output(output: str) -> List[Dict]:
     return hops
 
 
-def run_mtr(target: str, count: int = 10) -> List[Dict]:
+def run_mtr(target: str, count: int = 10, paris: bool = False) -> List[Dict]:
     if not target or not isinstance(target, str):
         logger.error("MTR target must be a non-empty string.")
         return []
@@ -129,7 +129,11 @@ def run_mtr(target: str, count: int = 10) -> List[Dict]:
             logger.error("The 'mtr' binary was not found on the system PATH.")
         return []
 
-    cmd = ["mtr", "-r", "-c", str(count), "-w", "--no-dns", target]
+    cmd = ["mtr", "-r", "-c", str(count), "-w", "--no-dns"]
+    if paris:
+        cmd.extend(["--udp", "--port", "33434", "--localport", "43434"])
+    cmd.append(target)
+
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
         if result.returncode == 0:
