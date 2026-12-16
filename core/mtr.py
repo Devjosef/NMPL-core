@@ -25,28 +25,6 @@ def _parse_float_or_none(raw: str):
 
 
 def parse_mtr_output(output: str) -> List[Dict]:
-    """
-    Parses `mtr -r` report-mode output into hop dicts.
-
-    Known accepted risk: field extraction is positional (parts[4:8] =
-    Last/Avg/Best/Wrst). This is resilient to VALUE-level drift (this
-    function logs a warning and returns None rather than crashing or
-    fabricating a false 0.0 whenever a field fails to parse) but cannot
-    detect COLUMN-REORDER drift -- if a future mtr version inserted a
-    new column before Avg, every value would still parse successfully,
-    just assigned to the wrong key, with no warning fired.
-
-    Deliberately not fixed by dynamic header-name mapping: mtr -r's
-    column layout is a decades-stable, widely-depended-upon interface
-    that maintainers have strong backward-compatibility incentive never
-    to break by insertion (any new fields go at the end of the row, per
-    established convention). Also deliberately not fixed by apt-pinning
-    mtr-tiny's exact version in the Dockerfile -- rigid version pins on
-    packages Debian/Ubuntu rotate out of their mirrors on a security-
-    patch cadence trade a near-zero-probability parsing risk for a
-    near-certain future build failure. Risk accepted; revisit only if
-    an actual mtr output-format change is ever observed in the wild.
-    """
     hops = []
     lines = output.strip().split("\n")
     for line in lines:
