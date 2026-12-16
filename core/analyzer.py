@@ -144,7 +144,11 @@ def analyze_path(hops: List[Dict]) -> Dict:
                     f"Isolated (non-persisting) latency spike detected at hop {spike_hop['hop']} "
                     f"({spike_hop['host']}) -- likely ICMP control-plane de-prioritization, not a real forwarding delay."
                 )
-            analysis["suggestion"] = SUGGESTION_UNCONFIRMED_ENDPOINT if analysis["status"] == "unconfirmed_endpoint_loss" else SUGGESTION_HEALTHY
+            analysis["suggestion"] = (
+                SUGGESTION_UNCONFIRMED_ENDPOINT
+                if analysis["status"] == "unconfirmed_endpoint_loss"
+                else SUGGESTION_HEALTHY
+            )
             return analysis
 
     except KeyError as e:
@@ -174,7 +178,13 @@ def analyze_path(hops: List[Dict]) -> Dict:
             logger.info(f"Forward-loss inheritance at hop {analysis['bottleneck']['hop']}")
 
     final_hop = hops[-1]
-    if analysis["bottleneck"]["loss"] > CRITICAL_LOSS_THRESHOLD and final_hop["loss"] < ELEVATED_LOSS_THRESHOLD:
+    final_hop_loss = final_hop.get("loss")
+    if (
+        analysis["bottleneck"]["loss"] > CRITICAL_LOSS_THRESHOLD
+        and final_hop.get("host") != "???"
+        and final_hop_loss is not None
+        and final_hop_loss < ELEVATED_LOSS_THRESHOLD
+    ):
         analysis["likely_rate_limited"] = True
 
     analysis["elevated"] = ELEVATED_LOSS_THRESHOLD < analysis["bottleneck"]["loss"] <= CRITICAL_LOSS_THRESHOLD
@@ -213,6 +223,6 @@ def analyze_path(hops: List[Dict]) -> Dict:
         analysis["suggestion"] = SUGGESTION_HEALTHY
 
     if spike_hop and spike_hop["hop"] == b_data["hop"]:
-        analysis["suggestion"] += COSMETIC_LATENCY_NOTE.format(hop=spike_hop["hop"], host=spike_hop["host"])
+        analysis["suggestion"] += "\n" + COSMETIC_LATENCY_NOTE.format(hop=spike_hop["hop"], host=spike_hop["host"])
 
     return analysis

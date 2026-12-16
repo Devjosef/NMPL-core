@@ -1,14 +1,7 @@
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
-import json
-import logging
 from statistics import mean, stdev
 import time
-from urllib.error import URLError
-from urllib.request import Request, urlopen
 from .probes import icmp_probe, udp_probe
-
-logger = logging.getLogger("nmpl.diagnostics")
 
 DEVIATION_MULTIPLIER = 2.5
 MIN_DEVIATION_FLOOR = 0.08
@@ -17,16 +10,9 @@ ICMP_ABSOLUTE_CEILING = 0.5
 
 
 class Detector:
-    def __init__(self, baseline_window=30, recent_window=10, webhook_url=None):
+    def __init__(self, baseline_window=30, recent_window=10):
         self.baseline_window = baseline_window
         self.recent_window = recent_window
-        self.webhook_url = webhook_url
-        self._webhook_executor = (
-            ThreadPoolExecutor(max_workers=1, thread_name_prefix="nmpl-webhook")
-            if webhook_url else None
-        )
-        self._state = "OK"
-        self._target = None
 
         self.start_time = time.time()
         self.icmp_successes = 0
@@ -48,7 +34,6 @@ class Detector:
         self.udp_std = None
 
     def probe(self, target):
-        self._target = target
         icmp_small_ok, icmp_small_latency = icmp_probe(target, 64)
         icmp_large_ok, icmp_large_latency = icmp_probe(target, 512)
 
@@ -71,8 +56,12 @@ class Detector:
         return ((1 - icmp_success) + int(not udp_ok)) / 2.0
 
     def status(self) -> str:
-        total_probes = (self.icmp_successes + self.icmp_failures +
-                        self.udp_successes + self.udp_failures)
+        total_probes = (
+            self.icmp_successes
+            + self.icmp_failures
+            + self.udp_successes
+            + self.udp_failures
+        )
 
         if len(self.icmp_loss_history) < self.baseline_window:
             return f"Learning... ICMP:{len(self.icmp_loss_history)}/{self.baseline_window}"
@@ -88,20 +77,27 @@ class Detector:
             else:
                 self.udp_state = "normal"
 
+        icmp_base = self.icmp_baseline if self.icmp_baseline is not None else mean(self.icmp_loss_history)
+        udp_base = self.udp_baseline if self.udp_baseline is not None else mean(self.udp_loss_history)
+        icmp_sd = self.icmp_std if self.icmp_std is not None else 0.0
+        udp_sd = self.udp_std if self.udp_std is not None else 0.0
+
         icmp_recent = mean(list(self.icmp_loss_history)[-self.recent_window:])
         udp_recent = mean(list(self.udp_loss_history)[-self.recent_window:])
 
-        icmp_rate_limited_now = (len(self.icmp_rate_limit_history) >= 5 and
-                                 mean(self.icmp_rate_limit_history) > 0.6)
+        icmp_rate_limited_now = (
+            len(self.icmp_rate_limit_history) >= 5
+            and mean(self.icmp_rate_limit_history) > 0.6
+        )
 
-        icmp_threshold = self.icmp_baseline + max(DEVIATION_MULTIPLIER * self.icmp_std, MIN_DEVIATION_FLOOR)
+        icmp_threshold = icmp_base + max(DEVIATION_MULTIPLIER * icmp_sd, MIN_DEVIATION_FLOOR)
         icmp_deviation_alert = icmp_recent > icmp_threshold and not icmp_rate_limited_now
 
         icmp_ceiling_alert = icmp_recent > ICMP_ABSOLUTE_CEILING and not icmp_rate_limited_now
 
         icmp_alert = icmp_deviation_alert or icmp_ceiling_alert
 
-        udp_threshold = self.udp_baseline + max(DEVIATION_MULTIPLIER * self.udp_std, MIN_DEVIATION_FLOOR)
+        udp_threshold = udp_base + max(DEVIATION_MULTIPLIER * udp_sd, MIN_DEVIATION_FLOOR)
         udp_alert = (self.udp_state == "normal") and (udp_recent > udp_threshold)
 
         if icmp_alert and udp_alert:
@@ -111,14 +107,7 @@ class Detector:
         else:
             confidence = None
 
-        self.currently_alerting = (confidence is not None)
-        state = "CRITICAL" if confidence == "confirmed" else (
-            "DEGRADED" if confidence == "suspected" else "OK"
-        )
-        if state != self._state:
-            self._state = state
-            if state != "OK":
-                self._dispatch_webhook(state, confidence, icmp_recent, udp_recent)
+        self.currently_alerting = confidence is not None
 
         udp_note = ""
         if self.udp_state == "filtered":
@@ -126,58 +115,20 @@ class Detector:
         elif self.udp_state == "unreachable":
             udp_note = " [target unreachable]"
 
-        if self.currently_alerting:
+        if self.currently_alerting and confidence is not None:
             reason = " (absolute ceiling)" if icmp_ceiling_alert and not icmp_deviation_alert else ""
-            return (f"ALERT [{confidence.upper()}]{reason} "
-                    f"ICMP: {icmp_recent*100:.1f}% (base {self.icmp_baseline*100:.1f}%) "
-                    f"UDP: {udp_recent*100:.1f}% (base {self.udp_baseline*100:.1f}%){udp_note} "
-                    f"S:{self.icmp_successes+self.udp_successes}/{total_probes}")
+            return (
+                f"ALERT [{confidence.upper()}]{reason} "
+                f"ICMP: {icmp_recent*100:.1f}% (base {icmp_base*100:.1f}%) "
+                f"UDP: {udp_recent*100:.1f}% (base {udp_base*100:.1f}%){udp_note} "
+                f"S:{self.icmp_successes+self.udp_successes}/{total_probes}"
+            )
 
         rate_limit_note = " [ICMP rate-limited]" if icmp_rate_limited_now else ""
-        return (f"OK ICMP: {icmp_recent*100:.1f}% (base {self.icmp_baseline*100:.1f}%){rate_limit_note} "
-                f"UDP: {udp_recent*100:.1f}% (base {self.udp_baseline*100:.1f}%){udp_note}")
-
-    def _dispatch_webhook(self, state, confidence, icmp_loss, udp_loss):
-        if self._webhook_executor is None:
-            return
-        payload = {
-            "target": self._target,
-            "state": state,
-            "confidence": confidence,
-            "timestamp": time.time(),
-            "metrics": {
-                "icmp_loss_pct": icmp_loss * 100.0,
-                "udp_loss_pct": udp_loss * 100.0,
-            },
-        }
-        self._webhook_executor.submit(self._deliver_webhook, payload)
-
-    def _deliver_webhook(self, payload):
-        body = json.dumps(payload).encode("utf-8")
-        request = Request(
-            self.webhook_url,
-            data=body,
-            headers={"Content-Type": "application/json"},
-            method="POST",
+        return (
+            f"OK ICMP: {icmp_recent*100:.1f}% (base {icmp_base*100:.1f}%){rate_limit_note} "
+            f"UDP: {udp_recent*100:.1f}% (base {udp_base*100:.1f}%){udp_note}"
         )
-        for attempt in range(3):
-            error_message = None
-            try:
-                with urlopen(request, timeout=5) as response:
-                    if 200 <= response.status < 300:
-                        return
-                    error_message = f"HTTP {response.status}"
-            except (URLError, TimeoutError, OSError, ValueError) as error:
-                error_message = str(error)
-
-            if attempt < 2:
-                time.sleep(0.5 * (2 ** attempt))
-            else:
-                logger.error(
-                    "Webhook delivery failed after 3 attempts for target %s: %s",
-                    payload["target"],
-                    error_message,
-                )
 
     @property
     def is_alert(self) -> bool:
@@ -194,6 +145,16 @@ class Detector:
             return mean(self.icmp_loss_history) * 100.0
         return mean(list(self.icmp_loss_history)[-self.recent_window:]) * 100.0
 
+    def current_udp_loss_pct(self) -> float:
+        if not self.udp_loss_history:
+            return 0.0
+        if not self.baseline_established:
+            return mean(self.udp_loss_history) * 100.0
+        return mean(list(self.udp_loss_history)[-self.recent_window:]) * 100.0
+
+    def current_combined_loss_pct(self) -> float:
+        return (self.current_loss_pct() + self.current_udp_loss_pct()) / 2.0
+
     def current_latency_ms(self) -> float:
         return mean(self.latency_history) if self.latency_history else 0.0
 
@@ -207,13 +168,13 @@ class Detector:
                 "successes": self.icmp_successes,
                 "failures": self.icmp_failures,
                 "baseline": self.icmp_baseline,
-                "std_dev": self.icmp_std
+                "std_dev": self.icmp_std,
             },
             "udp": {
                 "successes": self.udp_successes,
                 "failures": self.udp_failures,
                 "baseline": self.udp_baseline,
                 "std_dev": self.udp_std,
-                "state": self.udp_state
-            }
+                "state": self.udp_state,
+            },
         }

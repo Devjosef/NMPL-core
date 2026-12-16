@@ -4,10 +4,20 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+
+def _env_int(name: str, default: int, minimum: int = 0) -> int:
+    raw = os.getenv(name, str(default))
+    try:
+        value = int(raw)
+    except (ValueError, TypeError):
+        return default
+    return max(value, minimum)
+
+
 DB_FILE = os.getenv("NMPL_DB_FILE", "nmpl_analytics.db")
 EPHEMERAL_METRICS = os.getenv("NMPL_EPHEMERAL_METRICS", "true").lower() == "true"
-METRICS_RETENTION = int(os.getenv("NMPL_METRICS_RETENTION", "200"))
-DB_BUSY_TIMEOUT_MS = int(os.getenv("NMPL_DB_BUSY_TIMEOUT_MS", "5000"))
+METRICS_RETENTION = _env_int("NMPL_METRICS_RETENTION", 200, minimum=1)
+DB_BUSY_TIMEOUT_MS = _env_int("NMPL_DB_BUSY_TIMEOUT_MS", 5000, minimum=0)
 
 
 def _timestamp_value() -> str:
@@ -120,10 +130,10 @@ class StorageManager:
                     target,
                     summary,
                     status_flag,
-                    metrics["latency_ms"],
-                    metrics["loss_pct"],
-                    metrics["jitter_ms"],
-                    source
+                    metrics.get("latency_ms", 0.0),
+                    metrics.get("loss_pct", 0.0),
+                    metrics.get("jitter_ms", 0.0),
+                    source,
                 ))
         return self._execute_write(_write)
 
@@ -146,7 +156,7 @@ class StorageManager:
                     bottleneck.get("loss"),
                     json.dumps(incident_payload, indent=2),
                     now,
-                    source
+                    source,
                 ))
                 return cur.lastrowid
         return self._execute_write(_write)
@@ -158,7 +168,7 @@ class StorageManager:
                        bottleneck_hop, bottleneck_host, bottleneck_loss_pct, raw_telemetry_json
                 FROM network_incidents
                 WHERE target = ? AND resolved_flag = 0
-                ORDER BY timestamp DESC
+                ORDER BY timestamp DESC, id DESC
                 LIMIT 1
             """, (target,)).fetchone()
 
@@ -184,7 +194,7 @@ class StorageManager:
                     json.dumps(incident_payload, indent=2),
                     _timestamp_value(),
                     source,
-                    incident_id
+                    incident_id,
                 ))
         return self._execute_write(_write)
 

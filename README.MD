@@ -4,7 +4,7 @@
 
 **NMPL Core** is the free, open-source CLI engine for manual diagnostics and scripting. It provides adaptive loss detection and downstream persistence analysis to separate real transport loss from ICMP noise, while the Pro build adds a continuous background daemon, web dashboard, ASN/RDAP enrichment, and evidence exports.
 
-<img src="https://raw.githubusercontent.com/Devjosef/NMPL-core/main/demo.gif" width="650" alt="NMPL Terminal Demo" />
+<img src="[https://raw.githubusercontent.com/Devjosef/NMPL-core/main/demo.gif](https://raw.githubusercontent.com/Devjosef/NMPL-core/main/demo.gif)" width="650" alt="NMPL Terminal Demo" />
 
 For the production-ready build featuring a web dashboard, ASN/RDAP network enrichment lookups, automated evidence exports, background monitoring, and pre-built Docker containers, visit [getnmpl.com](https://getnmpl.com).
 
@@ -34,18 +34,11 @@ It provides real-time packet loss detection, per-target adaptive baseline analys
 ### Installation
 
 ```bash
-git clone [https://github.com/Devjosef/NMPL-core.git](https://github.com/Devjosef/NMPL-core.git)
-cd NMPL-core
-
-### Installation
-
-```bash
 git clone https://github.com/Devjosef/NMPL-core.git
 cd NMPL-core
 ```
 
 ## Usage
-
 Run a 30-probe diagnostic, live monitoring, or MTR analysis directly using Python:
 
 ```bash
@@ -77,9 +70,7 @@ Each monitored target receives a dedicated, persistent Detector instance. It est
 ## Core Integrations & Pro Features
 
 - **Paris Traceroute (Core):** Fixed UDP flow identifiers stabilize path mapping across TTL probes and ECMP routes.
-
 - **Webhook Alerting (Core):** Monitoring alerts are sent as JSON asynchronously, with bounded retries.
-
 - **Pro Features (getnmpl.com):** Web dashboard, historical database baselining, ASN/RDAP enrichment, background daemon monitoring, and automated incident evidence exports.
 
 ## Limitations

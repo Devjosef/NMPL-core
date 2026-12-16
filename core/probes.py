@@ -12,14 +12,20 @@ _LATENCY_RE = re.compile(r"time[=:<]\s*([\d.]+)\s*(ms)?", re.IGNORECASE)
 
 
 def icmp_probe(target, packet_size=64, timeout=1):
+    if not target or not isinstance(target, str):
+        logger.warning("icmp_probe called with invalid target.")
+        return False, None
+
     payload = max(packet_size - 28, 0)
+    timeout_ms = max(int(timeout * 1000), 1)
+    timeout_sec = max(int(timeout), 1)
 
     if _SYSTEM == "windows":
-        cmd = ["ping", "-n", "1", "-l", str(payload), "-w", str(int(timeout * 1000)), target]
+        cmd = ["ping", "-n", "1", "-l", str(payload), "-w", str(timeout_ms), target]
     elif _SYSTEM == "darwin":
-        cmd = ["ping", "-c", "1", "-s", str(payload), "-W", str(int(timeout * 1000)), target]
+        cmd = ["ping", "-c", "1", "-s", str(payload), "-W", str(timeout_ms), target]
     else:
-        cmd = ["ping", "-c", "1", "-s", str(payload), "-W", str(timeout), target]
+        cmd = ["ping", "-c", "1", "-s", str(payload), "-W", str(timeout_sec), target]
 
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + 2)
@@ -29,7 +35,7 @@ def icmp_probe(target, packet_size=64, timeout=1):
         logger.error("'ping' binary not found on this system.")
         return False, None
 
-    success = (result.returncode == 0)
+    success = result.returncode == 0
     if not success:
         return False, None
 
@@ -49,7 +55,11 @@ def icmp_probe(target, packet_size=64, timeout=1):
 
 
 def udp_probe(target, timeout=1, jitter=True):
-    payload_size = random.randint(32, 512)
+    if not target or not isinstance(target, str):
+        logger.warning("udp_probe called with invalid target.")
+        return False
+
+    payload_size = random.randint(32, 512) if jitter else 64
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.settimeout(timeout)
     try:
@@ -59,7 +69,8 @@ def udp_probe(target, timeout=1, jitter=True):
         return True
     except socket.timeout:
         return False
-    except Exception:
+    except OSError as e:
+        logger.debug(f"udp_probe socket error for target [{target}]: {e}")
         return False
     finally:
         sock.close()
