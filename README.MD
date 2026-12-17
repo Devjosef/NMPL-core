@@ -1,4 +1,4 @@
-# NMPL Core (No More Packet Loss)
+# NMPL Core (Network Monitor & Path Locator)
 
 [![License: MIT / Apache-2.0](https://img.shields.io/badge/License-MIT%2FApache--2.0-blue.svg)](#license)
 
